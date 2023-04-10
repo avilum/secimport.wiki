@@ -1,137 +1,70 @@
 # secimport
-`secimport` is a sandbox toolkit, that traces your application and grants privilleges <b>per module</b> in your code.<br>
-By doing so, `secimport` enhances runtime security, giving you the ability to choose the privilleges for:
-  - All of your code - global privilleges (like seccomp, apparmor, firejail, etc.)
-  - 3rd party dependencies 
-    - That can be added/modified without you knowing, to avoid supply chain attacks.
-  - Open-Source packages
-    - You don't have control over them, and keeping it up-to-date cannot be guaranteed.
-
-It uses backends like bpftrace <b>(eBPF)</b> and <b>dtrace</b> under the hood, making it cross-platform.<br>
-<p align="center">
-<a href="https://infosecwriteups.com/sandboxing-python-modules-in-your-code-1e590d71fc26?source=friends_link&sk=5e9a2fa4d4921af0ec94f175f7ee49f9">Medium Article</a>
-</p>
-<p align="center">
- <a href="https://github.com/avilum/secimport"><img style="max-height: 100px" src="https://user-images.githubusercontent.com/19243302/177835749-6aec7200-718e-431a-9ab5-c83c6f68565e.png" alt="secimport"></a>
-</p>
-
-# How is works?
-`secimport` uses USDT (Userland Statically Defined Tracing) probes in the runtime (Python interpreter for example) using eBPF and dtrace instrumentation scripts.<br>
-You can use `secimport` to:
-- Trace which syscalls are called by each module in your code, or by your entire application.
-- Restrict specific modules/packages inside your production environment like 3rd party, open source or code from untrusted source.
-- Audit the flow of your python application at user-space/os/kernel level.
-- Kill or audit upon violoation of your specified behavior. Killing is optional.
-<br><br>
-# Quick Start
-There are several methods to create and run a sandbox:
-1. By modifying your imports
-    - Inside your code using `module = secimport.secure_import('module_name', ...)`.
-      - Replacing the regular `import` statement with `secure_import`
-      - Only modules that were imported with `secure_import` will be traced.
-2. By running it as a parent process for your application
-      -  Generate a YAML policy from your code, by specifying the modules and the policy you want, for every module that you would like to restrict in any way.
-         - Convert that YAML policy to dscript/bpftrace sandbox code.
-      - Run you tailor-made sandbox
-          - Use `dtrace` or `bpftrace` to run your main python application, with your tailor-made sandbox.
-          - No need for `secure_import`, you can keep using regular `import`s and not change your code at all.
-<br><br>
-# Docker
-The easiest way to try secimport is by using our <a href="docker/README.md">Docker for MacOS and Linux</a>. It includes python, secimport and bpftrace backend.<br>
-`dtrace` backend is not available in docker, and can be tried directly on the compatible hosts ( <a href="docs/MAC_OS_USERS.md">Mac OS</a> , Windows, Solaris, Unix, some Linux distributions).
-<br><br>
-
-# References:
-- Read about the available backends in secimport:
-  - https://www.brendangregg.com/DTrace/DTrace-cheatsheet.pdf
-    - `dtrace`
-  - https://www.brendangregg.com/blog/2018-10-08/dtrace-for-linux-2018.html
-    - `bpftrace` (dtrace 2.0) that uses LLVM and compiled our script to BCC.
-       - https://github.com/iovisor/bpftrace
-- <a href="docs/EXAMPLES.md">Examples</a>
-
-- Guides
-  - <a href="docs/TRACING_PROCESSES.md">Tracing Processes Guide</a>
-  - <a href="docs/INSTALL.md">Installation</a>
-  - <a href="docs/MAC_OS_USERS.md">Mac OS Users</a> - Disabling SIP (System Intergity Protection)
-  - <a href="docs/FAQ.md">F.A.Q</a>
-  <br><br>
+[![Upload Python Package](https://github.com/avilum/secimport/actions/workflows/python-publish.yml/badge.svg)](https://github.com/avilum/secimport/actions/workflows/python-publish.yml)
 
 
-# Example Use Cases
-<a href="docs/EXAMPLES.md">EXAMPLES.md</a> contains advanced usage and many interactive session examples: YAML profies, networking, filesystem, processing blocking & more.
+## Build Scure, Tailor-Made Sandboxes for Your Applications
+`secimport` is a cross-platform sandbox toolkit that traces your Python application and enforces privileges per module in your code in runtime. It uses backends like bpftrace (eBPF) and dtrace under the hood.<br>
 
-## Simple Usage
-- <a href="examples/python_imports/">Running Sandbox Using Python Imports</a>
-- <a href="docs/CLI.md">`secimport` CLI usage</a>
-    - The easiest option to start with inside docker.
-    - `python -m secimport.cli --help`
-- See <a href="YAML_PROFILES.md">YAML Profiles Usage</a>>
-<br><br>
-### How pickle can be exploited in your 3rd party packages (and how to block it)
-```python
-# Not your code, but you load and run it frmo 3rd some party package.
+- Trace which syscalls are called by each module in your code.
+  - `secimport` uses USDT (Userland Statically Defined Tracing) probes in the runtime using eBPF or dtrace instrumentation scripts.
+- Reduces the risk of supply chain attacks
+  - Gives you the ability to trust 3rd party and open-source packages
+    - Trace the syscalls flow of your application at user-space/os/kernel and per module.
+    - Enforce syscalls per module in production
+- Negligible performance impact thanks to eBPF [Performance](https://github.com/avilum/secimport/wiki/Performance-Benchmarks).
+- Does not change your code.
 
-import pickle
-class Demo:
-    def __reduce__(self):
-        return (eval, ("__import__('os').system('echo Exploited!')",))
- 
-pickle.dumps(Demo())
-b"\x80\x04\x95F\x00\x00\x00\x00\x00\x00\x00\x8c\x08builtins\x94\x8c\x04eval\x94\x93\x94\x8c*__import__('os').system('echo Exploited!')\x94\x85\x94R\x94."
 
-# Your code, at some day...
-pickle.loads(b"\x80\x04\x95F\x00\x00\x00\x00\x00\x00\x00\x8c\x08builtins\x94\x8c\x04eval\x94\x93\x94\x8c*__import__('os').system('echo Exploited!')\x94\x85\x94R\x94.")
-Exploited!
-0
+## Quick Start
+Follow these steps to run an interactive example:
+1. Build and run the Docker container with a custom kernel that matches your existing OS kernel version:
 ```
-With `secimport`, you can control such action to do whatever you want:
-```python
-import secimport
-pickle = secimport.secure_import("pickle")
-pickle.loads(b"\x80\x04\x95F\x00\x00\x00\x00\x00\x00\x00\x8c\x08builtins\x94\x8c\x04eval\x94\x93\x94\x8c*__import__('os').system('echo Exploited!')\x94\x85\x94R\x94.")
-
-[1]    28027 killed     ipython
+$ cd docker/ && ./build.sh && ./run.sh
 ```
-A log file is automatically created, containing everything you need to know:
+A temporary container will be created, and you will be logged in as the root user.
+1. Use the CLI to create your first tailor-made sandbox:
 ```
-$ less /tmp/.secimport/sandbox_pickle.log
+$ secimport interactive
 
-  @posix_spawn from /Users/avilumelsky/Downloads/Python-3.10.0/Lib/threading.py
-    DETECTED SHELL:
-        depth=8
-        sandboxed_depth=0
-        sandboxed_module=/Users/avilumelsky/Downloads/Python-3.10.0/Lib/pickle.py  
+Let's create our first tailor-made sandbox with secimport!
+- A python shell will be opened
+- The behavior will be recorded.
 
-    TERMINATING SHELL:
-        libsystem_kernel.dylib`__posix_spawn+0xa
-        ...
-                libsystem_kernel.dylib`__posix_spawn+0xa
-                libsystem_c.dylib`system+0x18b
-                python.exe`os_system+0xb3
-    KILLED
-:
+...
 ```
-More examples are available at <a href="docs/EXAMPLES.md">EXAMPLES.md</a>.
+    
+To sandbox your program using the CLI, start a bpftrace program that logs all the syscalls for all the modules in your application into a file with the secimport trace command. Once you have covered the logic you would like to sandbox, hit CTRL+C or CTRL+D, or wait for the program to finish. Then, build a sandbox from the trace using the secimport build command, and run the sandbox with the secimport run command.
 
-<br><br>
-# Roadmap
-- ✔️ Allow/Block list configuration
-- ✔️ Create a .yaml configuration per module in the code
-  - ✔️ Use secimport to compile that yml
-  - ✔️ Create a single dcript policy
-  - ✔️ Run an application with that policy using dtrace, without using `secure_import`
-- ✔️ <b>Add eBPF basic support using bpftrace</b>
-  - ✔️ bpftrace backend tests
-- ✔️ Implement all python supported USDT probes:
-  - ✔️ import__find__load__start
-  - ✔️ import__find__load__done
-  - ✔️ line
-- <b>Extandible Language Template</b>
-  - Implement bpftrace probes for new languages
-- <b>Go support</b> (bpftrace/dtrace hooks)
-  - Implement a template for golang's call stack
-- <b>Node support</b> (bpftrace/dtrace hooks)
-  - Implement a template for Node's call stack and event loop
-- Multi Process support: Use current_module_str together with thread ID to distinguish between events in different processes
-- Update all linux syscalls in the templates (filesystem, networking, processing) to improve the sandbox blocking of unknowns.
+For more detailed usage instructions, see the [Command-Line Usage](https://github.com/avilum/secimport/wiki/Command-Line-Usage) page.
+
+## Python API
+
+You can also use `secimport` by replacing `import` with `secimport.secure_import` for selected modules. See the [Python Imports](examples/python_imports/) example for more details.
+
+
+## Installation
+For evaluation, we highly recommend using our <a href="#Docker">Docker</a> image instead of self-installing.<br>
+If you are not using Docker, follow <a href="https://github.com/avilum/secimport/wiki/Installation">Installation</a> to install eBPF or DTrace.
+- To install secimport from git clone, install `poetry` and run `poetry install`
+- To install secimport from pypi (latest stable release): `python3 -m pip install secimport`
+
+
+## Docker
+The quickest way to evaluate `secimport` is to use our [Docker container](docker/README.md), which includes `bpftrace` (`ebpf`) and other plug-and-play examples.
+
+
+## Examples
+
+The [Sandbox Examples](https://github.com/avilum/secimport/wiki/Sandbox-Examples) page contains basic and advanced real-world examples.
+
+## Contributing
+
+For information on how to contribute to `secimport`, see the [Contributing](https://github.com/avilum/secimport/blob/master/docs/CONTRIBUTING.md) guide.
+
+## Roadmap
+
+See the [Roadmap](https://github.com/avilum/secimport/blob/master/docs/ROADMAP.md) for the planned features and development milestones.
+
+## Changelog
+
+See the [Changelog](https://github.com/avilum/secimport/blob/master/docs/CHANGELOG.md) for development progress and existing features.
